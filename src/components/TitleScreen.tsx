@@ -1,5 +1,6 @@
 import React from 'react';
 import { ArrowRight, RotateCcw } from 'lucide-react';
+import { pizzeriaHeroCounter } from '../assets/images';
 import { CUSTOMERS, DIFFICULTY_CONFIG } from '../data/pizzeriaData';
 import { CareerStats, DifficultyId } from '../types/game';
 
@@ -139,7 +140,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
 
           <div className="lg:col-span-6 relative rounded-3xl overflow-hidden arcade-card bg-[#1E1510] min-h-[320px]">
             <img
-              src="/src/assets/images/pizzeria_hero_counter_1794908971951.jpg"
+              src={pizzeriaHeroCounter}
               alt="Bella's Brick Oven counter"
               referrerPolicy="no-referrer"
               className="w-full h-full object-cover"

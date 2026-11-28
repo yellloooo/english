@@ -9,6 +9,12 @@ import {
   ToppingId,
   ToppingRequirement,
 } from '../types/game';
+import {
+  customerLeo,
+  customerMaya,
+  customerOliver,
+  customerSofia,
+} from '../assets/images';
 
 export interface ToppingMeta {
   id: ToppingId;
@@ -97,28 +103,28 @@ export const CUSTOMERS: CustomerProfile[] = [
     id: 'maya',
     name: 'Maya',
     role: 'Art Student',
-    avatarUrl: '/src/assets/images/customer_maya_1794908971987.jpg',
+    avatarUrl: customerMaya,
     favoriteTopping: 'basil',
   },
   {
     id: 'leo',
     name: 'Leo',
     role: 'Bookshop Owner',
-    avatarUrl: '/src/assets/images/customer_leo_1794908974329.jpg',
+    avatarUrl: customerLeo,
     favoriteTopping: 'pepperoni',
   },
   {
     id: 'sofia',
     name: 'Sofia',
     role: 'Food Blogger',
-    avatarUrl: '/src/assets/images/customer_sofia_1794908972580.jpg',
+    avatarUrl: customerSofia,
     favoriteTopping: 'mushroom',
   },
   {
     id: 'oliver',
     name: 'Prof. Oliver',
     role: 'English Teacher',
-    avatarUrl: '/src/assets/images/customer_oliver_1794908973162.jpg',
+    avatarUrl: customerOliver,
     favoriteTopping: 'olive',
   },
 ];

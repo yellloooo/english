@@ -9,6 +9,7 @@ import {
   Utensils,
   Zap,
 } from 'lucide-react';
+import { pizzeriaHeroCounter } from '../assets/images';
 import {
   ActiveCustomerOrder,
   OrderEvaluation,
@@ -79,7 +80,7 @@ export const OrderServeStation: React.FC<OrderServeStationProps> = ({
           <div className="h-3 w-full checker-banner border-b-2 border-[#1E1510]" />
           <div className="relative">
             <img
-              src="/src/assets/images/pizzeria_hero_counter_1794908971951.jpg"
+              src={pizzeriaHeroCounter}
               alt="Bella's Brick Oven counter"
               referrerPolicy="no-referrer"
               className="w-full h-48 sm:h-52 object-cover"
