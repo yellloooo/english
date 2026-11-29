@@ -46,21 +46,67 @@ export interface PlacedTopping {
   rotation: number;
 }
 
+export interface SauceStrokePoint {
+  x: number;
+  y: number;
+}
+
+export interface CheeseSprinkle {
+  x: number;
+  y: number;
+  rotation: number;
+}
+
+export interface PizzaCutLine {
+  id: string;
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+  /** Distance from center (0 = dead center, 1 = edge) */
+  centerOffset: number;
+}
+
+export type PrepStep = 'DOUGH' | 'SAUCE' | 'CHEESE' | 'TOPPINGS';
+
 export interface PizzaInProgress {
   orderId: string;
+  prepStep: PrepStep;
+  /** 0 to 100 dough stretch progress */
+  doughStretched: number;
   sauce: SauceId | null;
+  saucePoints: SauceStrokePoint[];
+  /** 0 to 100 sauce spread coverage */
+  sauceCoverage: number;
   cheese: boolean;
+  cheeseSprinkles: CheeseSprinkle[];
+  /** 0 to 100 cheese sprinkle coverage */
+  cheeseCoverage: number;
   toppings: PlacedTopping[];
-  /** 0 to 100+, where 34-48 = light, 54-69 = golden, 74-89 = crispy, >92 = burnt */
+  /** 0 to 100+ bake progress */
   bakeProgress: number;
+  /** 30 to 100 current hearth temperature; >78 causes burn damage! */
+  ovenHeat: number;
+  /** 0 to 100 accumulated char/burn damage from flare-ups or overbaking */
+  burnDamage: number;
+  /** Visual crust rotation angle for spinning the peel in the oven */
+  crustRotation: number;
   ovenSlot: number | null;
-  cutAngles: number[];
+  cuts: PizzaCutLine[];
+  boxStamped: boolean;
   stage: 'BUILDING' | 'BAKING' | 'READY_TO_CUT' | 'READY_TO_SERVE' | 'SERVED';
 }
 
+export type TopicFocus = 'mixed' | 'parts_of_speech';
+
 export interface OrderConversationPrompt {
   id: string;
-  category: 'Polite Service' | 'Grammar in Context' | 'Vocabulary & Idioms' | 'Menu Guidance';
+  category:
+    | 'Parts of Speech'
+    | 'Polite Service'
+    | 'Grammar in Context'
+    | 'Vocabulary & Idioms'
+    | 'Menu Guidance';
   difficulty: 'easy' | 'medium' | 'hard';
   customerLine: string;
   options: string[];
@@ -123,13 +169,13 @@ export interface OrderEvaluation {
   customerAvatar: string;
   pizzaName: string;
   walkedOut?: boolean;
-  conversationScore: number; // 0-100
-  toppingScore: number; // 0-100
-  bakeScore: number; // 0-100
-  cutScore: number; // 0-100
-  patienceScore: number; // 0-100
-  overallScore: number; // 0-100
-  stars: number; // 0 - 5.0
+  conversationScore: number;
+  toppingScore: number;
+  bakeScore: number;
+  cutScore: number;
+  patienceScore: number;
+  overallScore: number;
+  stars: number;
   basePay: number;
   tipEarned: number;
   totalEarned: number;

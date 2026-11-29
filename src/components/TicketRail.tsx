@@ -50,13 +50,20 @@ export const TicketRail: React.FC<TicketRailProps> = ({
             const isSelected = order.orderId === selectedOrderId;
             const stageLabel = getStageLabel(order, pizza);
             const patiencePct = Math.max(0, Math.round(order.patience));
-            const isUrgent = patiencePct < 30;
+            const remainingSec = Math.max(
+              0,
+              Math.ceil((order.patience / 100) * order.maxPatienceSeconds)
+            );
+            const isUrgent = patiencePct <= 30;
             const bakeTarget = BAKE_TARGETS[order.spec.bakeTarget];
             const ovenReady =
               pizza?.stage === 'BAKING' &&
               pizza.bakeProgress >= bakeTarget.min &&
-              pizza.bakeProgress <= bakeTarget.max;
-            const ovenBurning = pizza?.stage === 'BAKING' && pizza.bakeProgress > bakeTarget.max;
+              pizza.bakeProgress <= bakeTarget.max &&
+              pizza.burnDamage < 40;
+            const ovenBurning =
+              pizza?.stage === 'BAKING' &&
+              (pizza.bakeProgress > bakeTarget.max || pizza.ovenHeat > 76 || pizza.burnDamage >= 40);
 
             return (
               <button
@@ -65,8 +72,10 @@ export const TicketRail: React.FC<TicketRailProps> = ({
                 className={`relative flex flex-col gap-1 px-3 py-1.5 rounded-lg border-2 text-left transition-transform shrink-0 cursor-pointer ${
                   isSelected
                     ? 'bg-[#FFFDF7] border-[#FACC15] -translate-y-0.5 shadow-[0_3px_0_#1E1510]'
+                    : isUrgent
+                    ? 'bg-[#FEE2E2] border-[#DC2626]'
                     : 'bg-[#FFF7E6] border-[#1E1510] hover:bg-white'
-                } ${ovenBurning || isUrgent ? 'ring-2 ring-[#DC2626]' : ''}`}
+                } ${ovenBurning || isUrgent ? 'ring-2 ring-[#DC2626] oven-urgent' : ''}`}
               >
                 <div className="flex items-center gap-2">
                   <span className="font-mono text-xs font-bold text-[#1E1510] tabular-nums">
@@ -77,7 +86,9 @@ export const TicketRail: React.FC<TicketRailProps> = ({
                   </span>
                   <span
                     className={`text-xs font-bold whitespace-nowrap ${
-                      ovenBurning
+                      isUrgent
+                        ? 'text-[#DC2626]'
+                        : ovenBurning
                         ? 'text-[#DC2626]'
                         : ovenReady
                         ? 'text-[#16A34A]'
@@ -88,11 +99,17 @@ export const TicketRail: React.FC<TicketRailProps> = ({
                         : 'text-[#6B5B4E]'
                     }`}
                   >
-                    {ovenBurning ? 'BURNING!' : ovenReady ? 'PULL OVEN!' : stageLabel}
+                    {isUrgent
+                      ? 'ANGRY!'
+                      : ovenBurning
+                      ? 'BURNING!'
+                      : ovenReady
+                      ? 'PULL OVEN!'
+                      : stageLabel}
                   </span>
                 </div>
 
-                {/* Patience Bar */}
+                {/* Patience Bar + Seconds */}
                 <div className="flex items-center gap-1.5">
                   <div className="w-20 h-2 rounded-full bg-[#1E1510]/15 overflow-hidden border border-[#1E1510]/30">
                     <div
@@ -112,7 +129,7 @@ export const TicketRail: React.FC<TicketRailProps> = ({
                     }`}
                   >
                     <Clock className="w-2.5 h-2.5" />
-                    {patiencePct}%
+                    {remainingSec}s
                   </span>
                 </div>
               </button>
@@ -232,13 +249,15 @@ export const OrderTicketPanel: React.FC<OrderTicketPanelProps> = ({
         <div className="bg-[#FFF7E6] border-2 border-[#1E1510]/15 rounded-xl p-3 space-y-1.5">
           <div className="flex items-center justify-between text-xs font-bold">
             <span className="text-[#1E1510]">Sauce: {SAUCES[order.spec.sauce].name}</span>
-            {pizza?.sauce === order.spec.sauce && (
+            {pizza?.sauce === order.spec.sauce && pizza.sauceCoverage >= 65 && (
               <CheckCircle2 className="w-4 h-4 text-[#16A34A]" />
             )}
           </div>
           <div className="flex items-center justify-between text-xs font-bold">
             <span className="text-[#1E1510]">Cheese: Mozzarella</span>
-            {pizza?.cheese && <CheckCircle2 className="w-4 h-4 text-[#16A34A]" />}
+            {pizza?.cheese && pizza.cheeseCoverage >= 65 && (
+              <CheckCircle2 className="w-4 h-4 text-[#16A34A]" />
+            )}
           </div>
         </div>
 

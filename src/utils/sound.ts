@@ -50,7 +50,25 @@ class SoundManager {
   }
 
   playPop(): void {
-    this.playTone(460, 0.06, 'sine', 0.06, 0);
+    this.playTone(500, 0.06, 'sine', 0.06, 0);
+  }
+
+  playSquish(): void {
+    this.playTone(280, 0.05, 'triangle', 0.04, 0);
+  }
+
+  playShake(): void {
+    this.playTone(840, 0.035, 'sine', 0.03, 0);
+  }
+
+  playWhoosh(): void {
+    this.playTone(360, 0.08, 'sine', 0.05, 0);
+    this.playTone(520, 0.09, 'sine', 0.04, 0.05);
+  }
+
+  playStamp(): void {
+    this.playTone(180, 0.09, 'triangle', 0.09, 0);
+    this.playTone(440, 0.12, 'triangle', 0.06, 0.06);
   }
 
   playTicketPrint(): void {
@@ -70,13 +88,19 @@ class SoundManager {
   }
 
   playOvenDing(): void {
-    this.playTone(1174.66, 0.28, 'sine', 0.08, 0);
-    this.playTone(1567.98, 0.22, 'sine', 0.05, 0.1);
+    this.playTone(1174.66, 0.26, 'sine', 0.08, 0);
+    this.playTone(1567.98, 0.2, 'sine', 0.05, 0.1);
   }
 
   playOvenWarning(): void {
     this.playTone(880, 0.09, 'square', 0.055, 0);
     this.playTone(880, 0.09, 'square', 0.055, 0.14);
+  }
+
+  playAngryAlarm(): void {
+    this.playTone(620, 0.11, 'sawtooth', 0.065, 0);
+    this.playTone(460, 0.11, 'sawtooth', 0.065, 0.12);
+    this.playTone(620, 0.14, 'sawtooth', 0.075, 0.24);
   }
 
   playAngryWalkout(): void {
@@ -86,8 +110,8 @@ class SoundManager {
   }
 
   playSlice(): void {
-    this.playTone(920, 0.05, 'triangle', 0.06, 0);
-    this.playTone(640, 0.07, 'triangle', 0.045, 0.04);
+    this.playTone(960, 0.05, 'triangle', 0.06, 0);
+    this.playTone(680, 0.07, 'triangle', 0.045, 0.04);
   }
 
   playCashRegister(): void {

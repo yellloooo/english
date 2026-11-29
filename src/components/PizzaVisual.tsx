@@ -1,79 +1,98 @@
-import React, { useRef } from 'react';
-import { PlacedTopping, SauceId, SliceTarget, ToppingId } from '../types/game';
+import React, { useRef, useState } from 'react';
+import {
+  CheeseSprinkle,
+  PizzaCutLine,
+  PlacedTopping,
+  SauceId,
+  SauceStrokePoint,
+  SliceTarget,
+  ToppingId,
+} from '../types/game';
 
 interface PizzaVisualProps {
+  doughStretched?: number;
   sauce: SauceId | null;
+  saucePoints?: SauceStrokePoint[];
+  sauceCoverage?: number;
   cheese: boolean;
+  cheeseSprinkles?: CheeseSprinkle[];
+  cheeseCoverage?: number;
   toppings: PlacedTopping[];
   bakeProgress: number;
-  cutAngles: number[];
+  burnDamage?: number;
+  crustRotation?: number;
+  cuts: PizzaCutLine[];
   size?: number;
-  interactiveMode?: 'topping' | 'cutting' | 'readonly';
+  interactiveMode?: 'dough' | 'sauce' | 'cheese' | 'topping' | 'cutting' | 'readonly';
   showGuides?: boolean;
+  showCutGuides?: boolean;
   targetSlices?: SliceTarget;
+  onStretchDough?: () => void;
+  onPaintSauce?: (x: number, y: number) => void;
+  onSprinkleCheese?: (x: number, y: number) => void;
   onPlaceTopping?: (x: number, y: number) => void;
-  onToggleCutAngle?: (angle: number) => void;
+  onCommitCut?: (cut: PizzaCutLine) => void;
 }
 
-function getCrustColors(bake: number): { outer: string; inner: string; rimShadow: string } {
+function getCrustColors(bake: number, burnDamage: number): { outer: string; inner: string; rim: string } {
+  if (burnDamage >= 65 || bake >= 93) {
+    return { outer: '#3D2314', inner: '#4A2B18', rim: '#1A120B' };
+  }
   if (bake < 25) {
-    return { outer: '#EED9B7', inner: '#F7EBD5', rimShadow: '#D5B98E' };
+    return { outer: '#F5DFB8', inner: '#FFF0D4', rim: '#1A120B' };
   }
   if (bake < 48) {
-    return { outer: '#DFB678', inner: '#ECC992', rimShadow: '#BA8B4E' };
+    return { outer: '#EAC07B', inner: '#F5D293', rim: '#1A120B' };
   }
   if (bake < 72) {
-    return { outer: '#C9843B', inner: '#DA9B52', rimShadow: '#9A5A1E' };
+    return { outer: '#DF8E38', inner: '#EFA34C', rim: '#1A120B' };
   }
-  if (bake < 91) {
-    return { outer: '#9E5422', inner: '#B8692F', rimShadow: '#6E3411' };
-  }
-  return { outer: '#3D2518', inner: '#513222', rimShadow: '#1F120B' };
+  return { outer: '#B85A1F', inner: '#CE6F2F', rim: '#1A120B' };
 }
 
 function renderToppingGraphic(t: PlacedTopping) {
-  const cx = 160 + t.x * 116;
-  const cy = 160 + t.y * 116;
+  const cx = 160 + t.x * 112;
+  const cy = 160 + t.y * 112;
 
   switch (t.toppingId) {
     case 'pepperoni':
       return (
         <g key={t.id} transform={`translate(${cx}, ${cy}) rotate(${t.rotation})`}>
-          <circle r="14" fill="#B91C1C" stroke="#7F1D1D" strokeWidth="1.5" />
-          <circle cx="-4" cy="-4" r="2.2" fill="#FCA5A5" opacity="0.7" />
-          <circle cx="5" cy="3" r="1.8" fill="#FCA5A5" opacity="0.7" />
-          <circle cx="-3" cy="6" r="1.5" fill="#FCA5A5" opacity="0.65" />
-          <circle cx="4" cy="-5" r="1.7" fill="#FCA5A5" opacity="0.65" />
+          <circle r="15" fill="#EF4444" stroke="#1A120B" strokeWidth="2.4" />
+          <circle cx="-4.5" cy="-4.5" r="2.6" fill="#FECACA" />
+          <circle cx="5.5" cy="3.5" r="2.1" fill="#FECACA" />
+          <circle cx="-3.5" cy="6" r="1.8" fill="#FECACA" />
+          <circle cx="4.5" cy="-5.5" r="2" fill="#FECACA" />
         </g>
       );
     case 'mushroom':
       return (
         <g key={t.id} transform={`translate(${cx}, ${cy}) rotate(${t.rotation})`}>
           <path
-            d="M-11,1 C-11,-9 11,-9 11,1 L4,1 L4,10 L-4,10 L-4,1 Z"
-            fill="#E5DDD5"
-            stroke="#78685B"
-            strokeWidth="1.5"
+            d="M-12,1 C-12,-10 12,-10 12,1 L4.5,1 L4.5,11 L-4.5,11 L-4.5,1 Z"
+            fill="#F3ECE1"
+            stroke="#1A120B"
+            strokeWidth="2.3"
             strokeLinejoin="round"
           />
-          <path d="M-8,-1 C-6,-6 6,-6 8,-1" fill="none" stroke="#9C8A7A" strokeWidth="1.4" />
+          <path d="M-8,-1 C-6,-6 6,-6 8,-1" fill="none" stroke="#9CA3AF" strokeWidth="1.6" />
         </g>
       );
     case 'pepper':
       return (
         <g key={t.id} transform={`translate(${cx}, ${cy}) rotate(${t.rotation})`}>
           <path
-            d="M-10,-4 C-6,-11 6,-11 10,-4 C12,2 8,9 0,9 C-8,9 -12,2 -10,-4 Z"
+            d="M-11,-4 C-6,-12 6,-12 11,-4 C13,3 8,10 0,10 C-8,10 -13,3 -11,-4 Z"
             fill="none"
-            stroke="#15803D"
-            strokeWidth="4.2"
+            stroke="#1A120B"
+            strokeWidth="6.5"
             strokeLinecap="round"
           />
           <path
-            d="M-8,-3 C-5,-8 5,-8 8,-3"
+            d="M-11,-4 C-6,-12 6,-12 11,-4 C13,3 8,10 0,10 C-8,10 -13,3 -11,-4 Z"
             fill="none"
-            stroke="#86EFAC"
-            strokeWidth="1.3"
+            stroke="#22C55E"
+            strokeWidth="3.6"
             strokeLinecap="round"
           />
         </g>
@@ -81,44 +100,53 @@ function renderToppingGraphic(t: PlacedTopping) {
     case 'olive':
       return (
         <g key={t.id} transform={`translate(${cx}, ${cy}) rotate(${t.rotation})`}>
-          <circle r="9.5" fill="#27272A" stroke="#18181B" strokeWidth="1.2" />
-          <circle r="4" fill="#FDE68A" opacity="0.88" />
+          <circle r="10.5" fill="#27272A" stroke="#1A120B" strokeWidth="2.2" />
+          <circle r="4.2" fill="#FDE047" stroke="#1A120B" strokeWidth="1.2" />
         </g>
       );
     case 'basil':
       return (
         <g key={t.id} transform={`translate(${cx}, ${cy}) rotate(${t.rotation})`}>
           <path
-            d="M0,-12 C8,-9 11,0 0,12 C-11,0 -8,-9 0,-12 Z"
-            fill="#16A34A"
-            stroke="#14532D"
-            strokeWidth="1.3"
+            d="M0,-13 C9,-9 12,0 0,13 C-12,0 -9,-9 0,-13 Z"
+            fill="#22C55E"
+            stroke="#1A120B"
+            strokeWidth="2.2"
           />
-          <line x1="0" y1="-9" x2="0" y2="9" stroke="#86EFAC" strokeWidth="1.2" />
+          <line x1="0" y1="-9" x2="0" y2="9" stroke="#14532D" strokeWidth="1.6" />
         </g>
       );
     case 'onion':
       return (
         <g key={t.id} transform={`translate(${cx}, ${cy}) rotate(${t.rotation})`}>
-          <circle r="11" fill="none" stroke="#9333EA" strokeWidth="2.8" />
-          <circle r="7" fill="none" stroke="#E9D5FF" strokeWidth="1.6" />
+          <circle r="11.5" fill="none" stroke="#1A120B" strokeWidth="5.2" />
+          <circle r="11.5" fill="none" stroke="#C084FC" strokeWidth="2.8" />
         </g>
       );
     case 'bacon':
       return (
         <g key={t.id} transform={`translate(${cx}, ${cy}) rotate(${t.rotation})`}>
-          <rect x="-12" y="-5" width="24" height="10" rx="2.5" fill="#9A3412" stroke="#7C2D12" strokeWidth="1.2" />
-          <line x1="-9" y1="-1" x2="9" y2="-1" stroke="#FDBA74" strokeWidth="2.2" strokeLinecap="round" />
-          <line x1="-8" y1="2.5" x2="8" y2="2.5" stroke="#FED7AA" strokeWidth="1.3" strokeLinecap="round" />
+          <rect
+            x="-13"
+            y="-6"
+            width="26"
+            height="12"
+            rx="3.5"
+            fill="#EA580C"
+            stroke="#1A120B"
+            strokeWidth="2.2"
+          />
+          <line x1="-9" y1="-1.5" x2="9" y2="-1.5" stroke="#FED7AA" strokeWidth="2.4" strokeLinecap="round" />
+          <line x1="-8" y1="2.5" x2="8" y2="2.5" stroke="#FEF3C7" strokeWidth="1.5" strokeLinecap="round" />
         </g>
       );
     case 'jalapeno':
       return (
         <g key={t.id} transform={`translate(${cx}, ${cy}) rotate(${t.rotation})`}>
-          <circle r="9" fill="#65A30D" stroke="#365314" strokeWidth="1.4" />
-          <circle r="4.5" fill="#ECFCCB" />
-          <circle cx="-1.5" cy="-1" r="1" fill="#854D0E" />
-          <circle cx="1.8" cy="1.2" r="1" fill="#854D0E" />
+          <circle r="10" fill="#84CC16" stroke="#1A120B" strokeWidth="2.2" />
+          <circle r="4.8" fill="#ECFCCB" />
+          <circle cx="-1.5" cy="-1" r="1.1" fill="#713F12" />
+          <circle cx="1.8" cy="1.2" r="1.1" fill="#713F12" />
         </g>
       );
   }
@@ -130,44 +158,202 @@ export function getCandidateCutAngles(targetSlices: SliceTarget): number[] {
   return [0, 45, 90, 135];
 }
 
+function clipLineToCircle(
+  x1: number,
+  y1: number,
+  x2: number,
+  y2: number,
+  cx: number,
+  cy: number,
+  r: number
+): { x1: number; y1: number; x2: number; y2: number; centerOffset: number } | null {
+  const dx = x2 - x1;
+  const dy = y2 - y1;
+  const lenSq = dx * dx + dy * dy;
+  if (lenSq < 1) return null;
+
+  const fx = x1 - cx;
+  const fy = y1 - cy;
+  const a = lenSq;
+  const b = 2 * (fx * dx + fy * dy);
+  const c = fx * fx + fy * fy - r * r;
+  const disc = b * b - 4 * a * c;
+  if (disc <= 0) return null;
+
+  const sqrtDisc = Math.sqrt(disc);
+  const t1 = (-b - sqrtDisc) / (2 * a);
+  const t2 = (-b + sqrtDisc) / (2 * a);
+  if (t2 < 0 || t1 > 1) return null;
+
+  const ct1 = Math.max(0, t1);
+  const ct2 = Math.min(1, t2);
+  const ix1 = x1 + ct1 * dx;
+  const iy1 = y1 + ct1 * dy;
+  const ix2 = x1 + ct2 * dx;
+  const iy2 = y1 + ct2 * dy;
+  const chordLen = Math.hypot(ix2 - ix1, iy2 - iy1);
+  if (chordLen < r * 1.15) return null;
+
+  // Perpendicular distance from center (0..1)
+  const distToCenter = Math.abs(dx * (cy - y1) - dy * (cx - x1)) / Math.sqrt(lenSq);
+  return {
+    x1: ix1,
+    y1: iy1,
+    x2: ix2,
+    y2: iy2,
+    centerOffset: Math.min(1, distToCenter / r),
+  };
+}
+
 export const PizzaVisual: React.FC<PizzaVisualProps> = ({
+  doughStretched = 100,
   sauce,
+  saucePoints = [],
+  sauceCoverage = 100,
   cheese,
+  cheeseSprinkles = [],
+  cheeseCoverage = 100,
   toppings,
   bakeProgress,
-  cutAngles,
+  burnDamage = 0,
+  crustRotation = 0,
+  cuts,
   size = 320,
   interactiveMode = 'readonly',
   showGuides = false,
+  showCutGuides = false,
   targetSlices = 6,
+  onStretchDough,
+  onPaintSauce,
+  onSprinkleCheese,
   onPlaceTopping,
-  onToggleCutAngle,
+  onCommitCut,
 }) => {
   const svgRef = useRef<SVGSVGElement | null>(null);
-  const crust = getCrustColors(bakeProgress);
+  const [isDragging, setIsDragging] = useState(false);
+  const [dragCut, setDragCut] = useState<{ x1: number; y1: number; x2: number; y2: number } | null>(
+    null
+  );
+  const lastPaintAtRef = useRef(0);
 
-  const handleSvgClick = (e: React.MouseEvent<SVGSVGElement>) => {
-    if (interactiveMode !== 'topping' || !onPlaceTopping || !svgRef.current) return;
+  const crust = getCrustColors(bakeProgress, burnDamage);
+  const stretchScale = 0.45 + (Math.min(100, doughStretched) / 100) * 0.55;
+
+  const getViewCoords = (clientX: number, clientY: number) => {
+    if (!svgRef.current) return { vx: 160, vy: 160, nx: 0, ny: 0 };
     const rect = svgRef.current.getBoundingClientRect();
-    const viewX = ((e.clientX - rect.left) / rect.width) * 320;
-    const viewY = ((e.clientY - rect.top) / rect.height) * 320;
+    const vx = ((clientX - rect.left) / rect.width) * 320;
+    const vy = ((clientY - rect.top) / rect.height) * 320;
+    const nx = (vx - 160) / 112;
+    const ny = (vy - 160) / 112;
+    return { vx, vy, nx, ny };
+  };
 
-    // Normalize relative to sauce/cheese radius (116px)
-    const nx = (viewX - 160) / 116;
-    const ny = (viewY - 160) / 116;
+  const handlePointerDown = (e: React.PointerEvent<SVGSVGElement>) => {
+    const { vx, vy, nx, ny } = getViewCoords(e.clientX, e.clientY);
     const dist = Math.hypot(nx, ny);
-    if (dist <= 0.92) {
+
+    if (interactiveMode === 'dough') {
+      onStretchDough?.();
+      return;
+    }
+
+    if (interactiveMode === 'sauce' && sauce) {
+      e.currentTarget.setPointerCapture(e.pointerId);
+      setIsDragging(true);
+      if (dist <= 0.96) {
+        onPaintSauce?.(nx, ny);
+      }
+      return;
+    }
+
+    if (interactiveMode === 'cheese') {
+      e.currentTarget.setPointerCapture(e.pointerId);
+      setIsDragging(true);
+      if (dist <= 0.94) {
+        onSprinkleCheese?.(nx, ny);
+      }
+      return;
+    }
+
+    if (interactiveMode === 'topping' && dist <= 0.94) {
       const clampedDist = Math.min(dist, 0.84);
       const scale = dist > 0 ? clampedDist / dist : 1;
-      onPlaceTopping(nx * scale, ny * scale);
+      onPlaceTopping?.(nx * scale, ny * scale);
+      return;
+    }
+
+    if (interactiveMode === 'cutting') {
+      e.currentTarget.setPointerCapture(e.pointerId);
+      setIsDragging(true);
+      setDragCut({ x1: vx, y1: vy, x2: vx, y2: vy });
     }
   };
 
-  const cheeseOpacity = cheese ? 1 : 0;
-  const bakeBrowningOpacity = Math.max(0, Math.min(0.6, (bakeProgress - 45) / 90));
-  const burntOpacity = Math.max(0, Math.min(0.75, (bakeProgress - 86) / 22));
+  const handlePointerMove = (e: React.PointerEvent<SVGSVGElement>) => {
+    if (!isDragging) return;
+    const { vx, vy, nx, ny } = getViewCoords(e.clientX, e.clientY);
+    const dist = Math.hypot(nx, ny);
+    const now = Date.now();
+
+    if (interactiveMode === 'sauce' && sauce && dist <= 0.96) {
+      if (now - lastPaintAtRef.current >= 28) {
+        lastPaintAtRef.current = now;
+        onPaintSauce?.(nx, ny);
+      }
+    } else if (interactiveMode === 'cheese' && dist <= 0.94) {
+      if (now - lastPaintAtRef.current >= 32) {
+        lastPaintAtRef.current = now;
+        onSprinkleCheese?.(nx, ny);
+      }
+    } else if (interactiveMode === 'cutting' && dragCut) {
+      setDragCut((prev) => (prev ? { ...prev, x2: vx, y2: vy } : null));
+    }
+  };
+
+  const handlePointerUp = () => {
+    if (!isDragging) return;
+    setIsDragging(false);
+
+    if (interactiveMode === 'cutting' && dragCut && onCommitCut) {
+      const clipped = clipLineToCircle(
+        dragCut.x1,
+        dragCut.y1,
+        dragCut.x2,
+        dragCut.y2,
+        160,
+        160,
+        136
+      );
+      if (clipped) {
+        onCommitCut({
+          id: `cut-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+          x1: clipped.x1,
+          y1: clipped.y1,
+          x2: clipped.x2,
+          y2: clipped.y2,
+          centerOffset: clipped.centerOffset,
+        });
+      }
+      setDragCut(null);
+    }
+  };
 
   const candidateAngles = getCandidateCutAngles(targetSlices);
+  const bakeBrowningOpacity = Math.max(0, Math.min(0.5, (bakeProgress - 45) / 90));
+  const burnOpacity = Math.max(
+    0,
+    Math.min(0.72, Math.max((burnDamage - 25) / 90, (bakeProgress - 88) / 22))
+  );
+
+  const cursorClass =
+    interactiveMode === 'dough'
+      ? 'cursor-pointer'
+      : interactiveMode === 'sauce' || interactiveMode === 'cheese'
+      ? 'cursor-grab active:cursor-grabbing'
+      : interactiveMode === 'topping' || interactiveMode === 'cutting'
+      ? 'cursor-crosshair'
+      : '';
 
   return (
     <svg
@@ -175,193 +361,180 @@ export const PizzaVisual: React.FC<PizzaVisualProps> = ({
       viewBox="0 0 320 320"
       width={size}
       height={size}
-      onClick={handleSvgClick}
-      className={`select-none ${
-        interactiveMode === 'topping' ? 'cursor-crosshair' : ''
-      } max-w-full h-auto drop-shadow-md`}
+      onPointerDown={handlePointerDown}
+      onPointerMove={handlePointerMove}
+      onPointerUp={handlePointerUp}
+      onPointerCancel={handlePointerUp}
+      className={`select-none touch-none ${cursorClass} max-w-full h-auto`}
       role="img"
-      aria-label="Handmade pizza"
+      aria-label="Cartoon pizza"
     >
-      {/* Wooden peel or board subtle shadow */}
-      <circle cx="160" cy="164" r="144" fill="rgba(35, 27, 21, 0.16)" />
+      <g transform={`translate(160, 160) rotate(${crustRotation}) scale(${stretchScale}) translate(-160, -160)`}>
+        {/* Comic Drop Shadow */}
+        <circle cx="163" cy="166" r="140" fill="rgba(26, 18, 11, 0.25)" />
 
-      {/* Outer Crust */}
-      <circle cx="160" cy="160" r="142" fill={crust.rimShadow} />
-      <circle cx="160" cy="160" r="138" fill={crust.outer} />
-      <circle cx="160" cy="160" r="126" fill={crust.inner} />
+        {/* Bold Comic Crust */}
+        <circle cx="160" cy="160" r="139" fill={crust.outer} stroke={crust.rim} strokeWidth="4" />
+        <circle cx="160" cy="160" r="123" fill={crust.inner} />
 
-      {/* Crust char spots when well baked */}
-      {bakeProgress >= 55 && (
-        <g opacity={Math.min(0.75, (bakeProgress - 50) / 45)}>
-          <circle cx="46" cy="90" r="5" fill="#4A2511" />
-          <circle cx="270" cy="112" r="6" fill="#4A2511" />
-          <circle cx="115" cy="30" r="4.5" fill="#4A2511" />
-          <circle cx="220" cy="280" r="5.5" fill="#4A2511" />
-          <circle cx="62" cy="235" r="4" fill="#4A2511" />
-        </g>
-      )}
+        {/* Crust blisters */}
+        {bakeProgress >= 45 && (
+          <g opacity={Math.min(0.8, (bakeProgress - 40) / 45)}>
+            <circle cx="48" cy="92" r="5.5" fill="#4A2511" />
+            <circle cx="268" cy="112" r="6" fill="#4A2511" />
+            <circle cx="115" cy="32" r="5" fill="#4A2511" />
+            <circle cx="220" cy="278" r="5.5" fill="#4A2511" />
+            <circle cx="62" cy="235" r="4.5" fill="#4A2511" />
+          </g>
+        )}
 
-      {/* Base inner dough */}
-      <circle cx="160" cy="160" r="118" fill="#F5E6CC" />
+        {/* Inner Dough Base */}
+        <circle cx="160" cy="160" r="115" fill="#FFF3D6" stroke="#1A120B" strokeWidth="2" opacity="0.9" />
 
-      {/* Sauce layer */}
-      {sauce === 'marinara' && (
-        <g>
-          <circle cx="160" cy="160" r="116" fill="#C83E2B" />
-          <circle cx="160" cy="160" r="110" fill="#D94B38" opacity="0.5" />
-        </g>
-      )}
-      {sauce === 'garlic' && (
-        <g>
-          <circle cx="160" cy="160" r="116" fill="#EFE2C6" />
-          <circle cx="120" cy="130" r="2" fill="#65A30D" opacity="0.6" />
-          <circle cx="195" cy="145" r="2" fill="#65A30D" opacity="0.6" />
-          <circle cx="145" cy="200" r="2" fill="#65A30D" opacity="0.6" />
-          <circle cx="185" cy="190" r="1.8" fill="#65A30D" opacity="0.6" />
-        </g>
-      )}
-
-      {/* Mozzarella Cheese layer */}
-      {cheese && (
-        <g opacity={cheeseOpacity}>
-          <circle cx="160" cy="160" r="111" fill="#FDE68A" />
-          <circle cx="125" cy="118" r="26" fill="#FEF3C7" opacity="0.7" />
-          <circle cx="198" cy="135" r="24" fill="#FEF3C7" opacity="0.65" />
-          <circle cx="140" cy="196" r="28" fill="#FEF3C7" opacity="0.6" />
-          <circle cx="195" cy="195" r="22" fill="#FEF3C7" opacity="0.7" />
-          <circle cx="162" cy="155" r="32" fill="#FEF9C3" opacity="0.55" />
-        </g>
-      )}
-
-      {/* 4-Quadrant zone guides in Topping Station */}
-      {showGuides && (
-        <g pointerEvents="none" opacity="0.65">
-          <line
-            x1="160"
-            y1="38"
-            x2="160"
-            y2="282"
-            stroke="#1E1510"
-            strokeWidth="1.6"
-            strokeDasharray="5 5"
+        {/* Sauce Layer: either full finished base (>=85% coverage) or interactive drag strokes */}
+        {sauce && sauceCoverage >= 85 && (
+          <circle
+            cx="160"
+            cy="160"
+            r="112"
+            fill={sauce === 'marinara' ? '#EF4444' : '#FDE68A'}
+            opacity={sauce === 'marinara' ? 0.95 : 0.85}
           />
-          <line
-            x1="38"
-            y1="160"
-            x2="282"
-            y2="160"
-            stroke="#1E1510"
-            strokeWidth="1.6"
-            strokeDasharray="5 5"
+        )}
+        {sauce && saucePoints.length > 0 && (
+          <g>
+            {saucePoints.map((pt, i) => (
+              <circle
+                key={i}
+                cx={160 + pt.x * 106}
+                cy={160 + pt.y * 106}
+                r="22"
+                fill={sauce === 'marinara' ? '#EF4444' : '#FDE68A'}
+                opacity="0.88"
+              />
+            ))}
+          </g>
+        )}
+
+        {/* Mozzarella Layer: full melted base (>=85%) or interactive cheese sprinkles */}
+        {cheese && cheeseCoverage >= 85 && (
+          <g>
+            <circle cx="160" cy="160" r="106" fill="#FDE047" opacity="0.88" />
+            <circle cx="122" cy="118" r="24" fill="#FEF08A" opacity="0.75" />
+            <circle cx="196" cy="134" r="22" fill="#FEF08A" opacity="0.7" />
+            <circle cx="138" cy="196" r="26" fill="#FEF08A" opacity="0.65" />
+            <circle cx="195" cy="194" r="20" fill="#FEF08A" opacity="0.7" />
+          </g>
+        )}
+        {cheeseSprinkles.length > 0 && (
+          <g>
+            {cheeseSprinkles.map((c, idx) => (
+              <g
+                key={idx}
+                transform={`translate(${160 + c.x * 104}, ${160 + c.y * 104}) rotate(${c.rotation})`}
+              >
+                <rect x="-8" y="-2.5" width="16" height="5" rx="2" fill="#FEF08A" stroke="#CA8A04" strokeWidth="0.9" />
+                <rect x="-4" y="4" width="14" height="4.5" rx="2" fill="#FDE047" stroke="#CA8A04" strokeWidth="0.9" />
+              </g>
+            ))}
+          </g>
+        )}
+
+        {/* 4-Quadrant Guides in Topping Station */}
+        {showGuides && (
+          <g pointerEvents="none" opacity="0.72">
+            <line x1="160" y1="42" x2="160" y2="278" stroke="#1A120B" strokeWidth="2" strokeDasharray="6 5" />
+            <line x1="42" y1="160" x2="278" y2="160" stroke="#1A120B" strokeWidth="2" strokeDasharray="6 5" />
+            <text x="108" y="112" textAnchor="middle" fontSize="12" fontWeight="900" fill="#1A120B">TL</text>
+            <text x="212" y="112" textAnchor="middle" fontSize="12" fontWeight="900" fill="#1A120B">TR</text>
+            <text x="108" y="216" textAnchor="middle" fontSize="12" fontWeight="900" fill="#1A120B">BL</text>
+            <text x="212" y="216" textAnchor="middle" fontSize="12" fontWeight="900" fill="#1A120B">BR</text>
+          </g>
+        )}
+
+        {/* Placed Cartoon Toppings */}
+        <g>{toppings.map((t) => renderToppingGraphic(t))}</g>
+
+        {/* Golden Bake Browning */}
+        {bakeProgress > 45 && (
+          <circle
+            cx="160"
+            cy="160"
+            r="112"
+            fill="#B45309"
+            opacity={bakeBrowningOpacity}
+            pointerEvents="none"
           />
-          <text x="108" y="112" textAnchor="middle" fontSize="11" fontWeight="800" fill="#1E1510" opacity="0.7">
-            TL
-          </text>
-          <text x="212" y="112" textAnchor="middle" fontSize="11" fontWeight="800" fill="#1E1510" opacity="0.7">
-            TR
-          </text>
-          <text x="108" y="216" textAnchor="middle" fontSize="11" fontWeight="800" fill="#1E1510" opacity="0.7">
-            BL
-          </text>
-          <text x="212" y="216" textAnchor="middle" fontSize="11" fontWeight="800" fill="#1E1510" opacity="0.7">
-            BR
-          </text>
-        </g>
-      )}
+        )}
 
-      {/* Placed Toppings */}
-      <g>{toppings.map((t) => renderToppingGraphic(t))}</g>
+        {/* Scorch / Burn Patches from Oven Flare-Ups */}
+        {(burnDamage > 22 || bakeProgress > 88) && (
+          <g opacity={burnOpacity} pointerEvents="none">
+            <circle cx="160" cy="160" r="136" fill="#1C1917" />
+            <circle cx="95" cy="95" r="28" fill="#0C0A09" />
+            <circle cx="228" cy="210" r="32" fill="#0C0A09" />
+          </g>
+        )}
+      </g>
 
-      {/* Golden / Crispy Bake Overlay */}
-      {bakeProgress > 45 && (
-        <circle
-          cx="160"
-          cy="160"
-          r="116"
-          fill="#B45309"
-          opacity={bakeBrowningOpacity}
-          pointerEvents="none"
-        />
-      )}
-
-      {/* Burnt Overlay */}
-      {bakeProgress > 86 && (
-        <circle
-          cx="160"
-          cy="160"
-          r="138"
-          fill="#1C1917"
-          opacity={burntOpacity}
-          pointerEvents="none"
-        />
-      )}
-
-      {/* Interactive Cut Guides in Cut Station */}
-      {interactiveMode === 'cutting' &&
-        candidateAngles.map((angle) => {
-          const isCut = cutAngles.includes(angle);
-          const rad = (angle * Math.PI) / 180;
-          const x1 = 160 - Math.cos(rad) * 140;
-          const y1 = 160 - Math.sin(rad) * 140;
-          const x2 = 160 + Math.cos(rad) * 140;
-          const y2 = 160 + Math.sin(rad) * 140;
-          return (
-            <g
-              key={`guide-${angle}`}
-              onClick={(e) => {
-                e.stopPropagation();
-                onToggleCutAngle?.(angle);
-              }}
-              className="cursor-pointer group"
-            >
-              {/* Wide invisible hit target for easy touch/mouse clicking */}
+      {/* Optional Faint Slice Guides */}
+      {interactiveMode === 'cutting' && showCutGuides && (
+        <g pointerEvents="none" opacity="0.45">
+          <circle cx="160" cy="160" r="5" fill="#1A120B" />
+          {candidateAngles.map((angle) => {
+            const rad = (angle * Math.PI) / 180;
+            const x1 = 160 - Math.cos(rad) * 138;
+            const y1 = 160 - Math.sin(rad) * 138;
+            const x2 = 160 + Math.cos(rad) * 138;
+            const y2 = 160 + Math.sin(rad) * 138;
+            return (
               <line
+                key={`cg-${angle}`}
                 x1={x1}
                 y1={y1}
                 x2={x2}
                 y2={y2}
-                stroke="transparent"
-                strokeWidth="24"
+                stroke="#FFFFFF"
+                strokeWidth="2"
+                strokeDasharray="6 6"
               />
-              {!isCut && (
-                <line
-                  x1={x1}
-                  y1={y1}
-                  x2={x2}
-                  y2={y2}
-                  stroke="#FFFFFF"
-                  strokeWidth="2.5"
-                  strokeDasharray="6 6"
-                  opacity="0.85"
-                />
-              )}
-            </g>
-          );
-        })}
+            );
+          })}
+        </g>
+      )}
 
-      {/* Actual Sliced Seams */}
-      {cutAngles.map((angle) => {
-        const rad = (angle * Math.PI) / 180;
-        const x1 = 160 - Math.cos(rad) * 139;
-        const y1 = 160 - Math.sin(rad) * 139;
-        const x2 = 160 + Math.cos(rad) * 139;
-        const y2 = 160 + Math.sin(rad) * 139;
-        return (
-          <g
-            key={`cut-${angle}`}
-            onClick={(e) => {
-              if (interactiveMode === 'cutting') {
-                e.stopPropagation();
-                onToggleCutAngle?.(angle);
-              }
-            }}
-            className={interactiveMode === 'cutting' ? 'cursor-pointer' : ''}
-          >
-            <line x1={x1} y1={y1} x2={x2} y2={y2} stroke="#451A03" strokeWidth="3.5" opacity="0.85" />
-            <line x1={x1} y1={y1} x2={x2} y2={y2} stroke="#FEF3C7" strokeWidth="1.2" opacity="0.45" />
-          </g>
-        );
-      })}
+      {/* Committed Cut Lines */}
+      {cuts.map((c) => (
+        <g key={c.id} pointerEvents="none">
+          <line x1={c.x1} y1={c.y1} x2={c.x2} y2={c.y2} stroke="#1A120B" strokeWidth="4.5" strokeLinecap="round" />
+          <line x1={c.x1} y1={c.y1} x2={c.x2} y2={c.y2} stroke="#FEF08A" strokeWidth="1.4" strokeLinecap="round" opacity="0.6" />
+        </g>
+      ))}
+
+      {/* Live Dragging Pizza Cutter Blade */}
+      {dragCut && (
+        <g pointerEvents="none">
+          <line
+            x1={dragCut.x1}
+            y1={dragCut.y1}
+            x2={dragCut.x2}
+            y2={dragCut.y2}
+            stroke="#FACC15"
+            strokeWidth="3.5"
+            strokeDasharray="7 4"
+            strokeLinecap="round"
+          />
+          <circle
+            cx={dragCut.x2}
+            cy={dragCut.y2}
+            r="11"
+            fill="#E2E8F0"
+            stroke="#1A120B"
+            strokeWidth="2.5"
+          />
+          <circle cx={dragCut.x2} cy={dragCut.y2} r="3.5" fill="#EF4444" />
+        </g>
+      )}
     </svg>
   );
 };
@@ -372,8 +545,8 @@ export function ToppingIconBadge({ toppingId }: { toppingId: ToppingId }) {
       {renderToppingGraphic({
         id: 'icon',
         toppingId,
-        x: (18 - 160) / 116,
-        y: (18 - 160) / 116,
+        x: (18 - 160) / 112,
+        y: (18 - 160) / 112,
         rotation: 0,
       })}
     </svg>

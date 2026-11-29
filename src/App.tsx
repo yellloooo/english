@@ -23,10 +23,13 @@ import {
   GamePhase,
   OrderConversationPrompt,
   OrderEvaluation,
+  PizzaCutLine,
   PizzaInProgress,
+  PrepStep,
   SauceId,
   ServeConversationPrompt,
   StationId,
+  TopicFocus,
   ToppingId,
 } from './types/game';
 import { evaluateOrder, evaluateWalkout } from './utils/scoring';
@@ -39,7 +42,7 @@ import { BakeStation } from './components/BakeStation';
 import { CutStation } from './components/CutStation';
 import { DaySummaryModal } from './components/DaySummaryModal';
 
-const STORAGE_KEY = 'bellas_brick_oven_career_v1';
+const STORAGE_KEY = 'tonys_pizzeria_career_v2';
 
 const DEFAULT_CAREER: CareerStats = {
   day: 1,
@@ -61,10 +64,43 @@ function loadCareer(): CareerStats {
   }
 }
 
+function shuffleOrderPrompt(prompt: OrderConversationPrompt): OrderConversationPrompt {
+  const indexed = prompt.options.map((text, idx) => ({
+    text,
+    isCorrect: idx === prompt.correctIndex,
+  }));
+  for (let i = indexed.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [indexed[i], indexed[j]] = [indexed[j], indexed[i]];
+  }
+  return {
+    ...prompt,
+    options: indexed.map((item) => item.text),
+    correctIndex: indexed.findIndex((item) => item.isCorrect),
+  };
+}
+
+function shuffleServePrompt(prompt: ServeConversationPrompt): ServeConversationPrompt {
+  const indexed = prompt.options.map((text, idx) => ({
+    text,
+    isCorrect: idx === prompt.correctIndex,
+  }));
+  for (let i = indexed.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [indexed[i], indexed[j]] = [indexed[j], indexed[i]];
+  }
+  return {
+    ...prompt,
+    options: indexed.map((item) => item.text),
+    correctIndex: indexed.findIndex((item) => item.isCorrect),
+  };
+}
+
 export default function App() {
   const [phase, setPhase] = useState<GamePhase>('TITLE_MENU');
   const [station, setStation] = useState<StationId>('ORDER');
   const [difficulty, setDifficulty] = useState<DifficultyId>('standard');
+  const [topicFocus, setTopicFocus] = useState<TopicFocus>('mixed');
   const [career, setCareer] = useState<CareerStats>(() => loadCareer());
   const [muted, setMuted] = useState(false);
 
@@ -84,6 +120,7 @@ export default function App() {
   const usedServeChatIdsRef = useRef<Set<string>>(new Set());
   const ovenDingedRef = useRef<Set<string>>(new Set());
   const ovenWarnedRef = useRef<Set<string>>(new Set());
+  const angryAlarmAtRef = useRef<Map<string, number>>(new Map());
   const lastSpawnAtRef = useRef<number>(Date.now());
   const ordersRef = useRef<ActiveCustomerOrder[]>([]);
   const pizzasRef = useRef<Record<string, PizzaInProgress>>({});
@@ -109,20 +146,26 @@ export default function App() {
     return () => window.clearTimeout(t);
   }, [alertMessage]);
 
-  const pickOrderConversation = useCallback((day: number): OrderConversationPrompt => {
-    const allowed = ORDER_CONVERSATIONS.filter((c) => {
-      if (day === 1) return c.difficulty !== 'hard';
-      return true;
-    });
-    let pool = allowed.filter((c) => !usedOrderChatIdsRef.current.has(c.id));
-    if (pool.length === 0) {
-      usedOrderChatIdsRef.current.clear();
-      pool = allowed;
-    }
-    const picked = pool[Math.floor(Math.random() * pool.length)];
-    usedOrderChatIdsRef.current.add(picked.id);
-    return picked;
-  }, []);
+  const pickOrderConversation = useCallback(
+    (day: number, focus: TopicFocus): OrderConversationPrompt => {
+      const allowed = ORDER_CONVERSATIONS.filter((c) => {
+        if (focus === 'parts_of_speech' && c.category !== 'Parts of Speech') {
+          return false;
+        }
+        if (day === 1) return c.difficulty !== 'hard';
+        return true;
+      });
+      let pool = allowed.filter((c) => !usedOrderChatIdsRef.current.has(c.id));
+      if (pool.length === 0) {
+        usedOrderChatIdsRef.current.clear();
+        pool = allowed;
+      }
+      const picked = pool[Math.floor(Math.random() * pool.length)];
+      usedOrderChatIdsRef.current.add(picked.id);
+      return shuffleOrderPrompt(picked);
+    },
+    []
+  );
 
   const pickServeConversation = useCallback((): ServeConversationPrompt => {
     let pool = SERVE_CONVERSATIONS.filter((c) => !usedServeChatIdsRef.current.has(c.id));
@@ -132,7 +175,7 @@ export default function App() {
     }
     const picked = pool[Math.floor(Math.random() * pool.length)];
     usedServeChatIdsRef.current.add(picked.id);
-    return picked;
+    return shuffleServePrompt(picked);
   }, []);
 
   const createCustomerOrder = useCallback(
@@ -141,7 +184,7 @@ export default function App() {
       const ticketNumber = ticketCounterRef.current++;
       const orderId = `order-${ticketNumber}-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`;
       const spec = generatePizzaOrderSpec(day, customer.favoriteTopping);
-      const orderConversation = pickOrderConversation(day);
+      const orderConversation = pickOrderConversation(day, topicFocus);
       const serveConversation = pickServeConversation();
       const cfg = DIFFICULTY_CONFIG[diff];
 
@@ -166,7 +209,7 @@ export default function App() {
         arrivedAt: Date.now(),
       };
     },
-    [pickOrderConversation, pickServeConversation]
+    [pickOrderConversation, pickServeConversation, topicFocus]
   );
 
   const startDayShift = useCallback(
@@ -185,6 +228,7 @@ export default function App() {
       setAlertMessage(null);
       ovenDingedRef.current.clear();
       ovenWarnedRef.current.clear();
+      angryAlarmAtRef.current.clear();
       ticketCounterRef.current = 100 + dayNumber * 10 + 1;
       setPhase('PLAYING');
 
@@ -197,7 +241,7 @@ export default function App() {
     [difficulty, createCustomerOrder]
   );
 
-  // Real-time game loop: oven baking, patience drain, walkouts, and customer wave spawning
+  // Real-time game loop: oven baking, flare-ups, burn damage, patience drain, and spawning
   useEffect(() => {
     if (phase !== 'PLAYING') return;
     const TICK_MS = 150;
@@ -208,53 +252,106 @@ export default function App() {
       const currentOrders = ordersRef.current;
       const currentPizzas = pizzasRef.current;
 
-      // 1. Advance oven baking
       let pizzaChanged = false;
       const nextPizzas: Record<string, PizzaInProgress> = { ...currentPizzas };
       for (const [id, pizza] of Object.entries(currentPizzas)) {
         if (pizza.stage === 'BAKING') {
           pizzaChanged = true;
+
+          // Random brick-oven flare-ups keep players spinning/cooling the hearth!
+          const flareChance = 0.045 * cfg.ovenSpeedMultiplier;
+          const flareJump = Math.random() < flareChance ? 14 + Math.random() * 14 : 0;
+          const steadyHeatDrift = dtSec * 3.8 * cfg.ovenSpeedMultiplier;
+          const nextHeat = Math.min(100, Math.max(35, pizza.ovenHeat + steadyHeatDrift + flareJump));
+
+          const heatFactor = nextHeat > 76 ? 1.25 : 1.0;
           const nextProgress = Math.min(
             100,
-            pizza.bakeProgress + dtSec * 5.2 * cfg.ovenSpeedMultiplier
+            pizza.bakeProgress + dtSec * 4.8 * cfg.ovenSpeedMultiplier * heatFactor
           );
-          nextPizzas[id] = { ...pizza, bakeProgress: nextProgress };
 
           const matchingOrder = currentOrders.find((o) => o.orderId === id);
-          if (matchingOrder) {
-            const target = BAKE_TARGETS[matchingOrder.spec.bakeTarget];
+          const target = matchingOrder ? BAKE_TARGETS[matchingOrder.spec.bakeTarget] : null;
+          const overTarget = target ? nextProgress > target.max : false;
+
+          let burnIncrease = 0;
+          if (nextHeat > 76) {
+            burnIncrease += dtSec * ((nextHeat - 74) * 0.48);
+          }
+          if (overTarget) {
+            burnIncrease += dtSec * 12;
+          }
+          const nextBurn = Math.min(100, pizza.burnDamage + burnIncrease);
+
+          nextPizzas[id] = {
+            ...pizza,
+            bakeProgress: nextProgress,
+            ovenHeat: nextHeat,
+            burnDamage: nextBurn,
+          };
+
+          if (matchingOrder && target) {
             if (nextProgress >= target.min && !ovenDingedRef.current.has(id)) {
               ovenDingedRef.current.add(id);
               sound.playOvenDing();
-              showAlert(`#${matchingOrder.ticketNumber} is ready in the Brick Oven!`);
+              showAlert(`#${matchingOrder.ticketNumber} is in the Bake Sweet Spot!`);
             }
-            if (nextProgress > target.max && !ovenWarnedRef.current.has(id)) {
+            if ((overTarget || nextHeat > 82) && !ovenWarnedRef.current.has(id)) {
               ovenWarnedRef.current.add(id);
               sound.playOvenWarning();
-              showAlert(`BURNING! Pull #${matchingOrder.ticketNumber} out of the oven now!`);
+              showAlert(`FLARE-UP on #${matchingOrder.ticketNumber}! Cool or pull from oven!`);
             }
           }
         }
       }
 
-      // 2. Drain patience & trigger walkouts if 0%
+      // Drain customer patience & handle angry alarms + walkouts
+      const nowMs = Date.now();
       const walkoutOrders: ActiveCustomerOrder[] = [];
+      let hasAngryAlarm = false;
+      let angryCustomerName = '';
+      let angryRemainingSec = 0;
+
       const nextOrders = currentOrders.map((order) => {
         if (order.status === 'SERVED') return order;
         const isActivelyTalking =
           station === 'ORDER' &&
           selectedOrderId === order.orderId &&
           (!order.orderTalkAnswered || nextPizzas[order.orderId]?.stage === 'READY_TO_SERVE');
-        const speedFactor = isActivelyTalking ? 0.45 : 1.0;
+        const speedFactor = isActivelyTalking ? 0.35 : 1.0;
         const drain = (100 / order.maxPatienceSeconds) * dtSec * speedFactor;
         const nextPatience = Math.max(0, order.patience - drain);
 
         if (nextPatience <= 0) {
           walkoutOrders.push(order);
+          angryAlarmAtRef.current.delete(order.orderId);
           return { ...order, patience: 0, status: 'SERVED' as const };
         }
+
+        if (nextPatience <= 30) {
+          const lastAlarm = angryAlarmAtRef.current.get(order.orderId) ?? 0;
+          if (nowMs - lastAlarm >= 4500) {
+            angryAlarmAtRef.current.set(order.orderId, nowMs);
+            if (!hasAngryAlarm) {
+              hasAngryAlarm = true;
+              angryCustomerName = order.customer.name;
+              angryRemainingSec = Math.max(
+                1,
+                Math.ceil((nextPatience / 100) * order.maxPatienceSeconds)
+              );
+            }
+          }
+        }
+
         return { ...order, patience: nextPatience };
       });
+
+      if (hasAngryAlarm && walkoutOrders.length === 0) {
+        sound.playAngryAlarm();
+        showAlert(
+          `ALARM! ${angryCustomerName} is getting angry! (${angryRemainingSec}s left)`
+        );
+      }
 
       if (walkoutOrders.length > 0) {
         sound.playAngryWalkout();
@@ -279,7 +376,7 @@ export default function App() {
       }
       setOrders(nextOrders);
 
-      // 3. Spawn incoming customers to maintain rush tension
+      // Spawn new wave customers
       const activeCount = nextOrders.filter((o) => o.status !== 'SERVED').length;
       const elapsedSinceLast = Date.now() - lastSpawnAtRef.current;
       if (spawnedCount < dayTargetOrders && activeCount < cfg.maxConcurrent) {
@@ -393,12 +490,22 @@ export default function App() {
         ...prev,
         [orderId]: {
           orderId,
+          prepStep: 'DOUGH',
+          doughStretched: 20,
           sauce: null,
+          saucePoints: [],
+          sauceCoverage: 0,
           cheese: false,
+          cheeseSprinkles: [],
+          cheeseCoverage: 0,
           toppings: [],
           bakeProgress: 0,
+          ovenHeat: 52,
+          burnDamage: 0,
+          crustRotation: 0,
           ovenSlot: null,
-          cutAngles: [],
+          cuts: [],
+          boxStamped: false,
           stage: 'BUILDING',
         },
       };
@@ -407,7 +514,34 @@ export default function App() {
     setStation('TOPPING');
   };
 
-  const handleSetSauce = (orderId: string, sauce: SauceId) => {
+  // Minigame handlers: Dough, Sauce Swirl, Cheese Shake, Toppings
+  const handleSetPrepStep = (orderId: string, step: PrepStep) => {
+    sound.playPop();
+    setPizzas((prev) => {
+      const p = prev[orderId];
+      if (!p) return prev;
+      return { ...prev, [orderId]: { ...p, prepStep: step } };
+    });
+  };
+
+  const handleStretchDough = (orderId: string) => {
+    sound.playPop();
+    setPizzas((prev) => {
+      const p = prev[orderId];
+      if (!p) return prev;
+      const nextStretch = Math.min(100, p.doughStretched + 20);
+      return {
+        ...prev,
+        [orderId]: {
+          ...p,
+          doughStretched: nextStretch,
+          prepStep: nextStretch >= 100 && p.prepStep === 'DOUGH' ? 'SAUCE' : p.prepStep,
+        },
+      };
+    });
+  };
+
+  const handleSelectSauceType = (orderId: string, sauce: SauceId) => {
     sound.playPop();
     setPizzas((prev) => {
       const p = prev[orderId];
@@ -416,12 +550,48 @@ export default function App() {
     });
   };
 
-  const handleToggleCheese = (orderId: string) => {
-    sound.playPop();
+  const handlePaintSauce = (orderId: string, x: number, y: number) => {
+    sound.playSquish();
+    setPizzas((prev) => {
+      const p = prev[orderId];
+      if (!p || !p.sauce) return prev;
+      // Avoid stacking redundant identical points
+      const tooClose = p.saucePoints.some((pt) => Math.hypot(pt.x - x, pt.y - y) < 0.16);
+      if (tooClose) return prev;
+      const nextPoints = [...p.saucePoints, { x, y }];
+      const nextCoverage = Math.min(100, Math.round((nextPoints.length / 18) * 100));
+      return {
+        ...prev,
+        [orderId]: {
+          ...p,
+          saucePoints: nextPoints,
+          sauceCoverage: nextCoverage,
+        },
+      };
+    });
+  };
+
+  const handleSprinkleCheese = (orderId: string, x: number, y: number) => {
+    sound.playShake();
     setPizzas((prev) => {
       const p = prev[orderId];
       if (!p) return prev;
-      return { ...prev, [orderId]: { ...p, cheese: !p.cheese } };
+      const tooClose = p.cheeseSprinkles.some((c) => Math.hypot(c.x - x, c.y - y) < 0.15);
+      if (tooClose) return prev;
+      const nextSprinkles = [
+        ...p.cheeseSprinkles,
+        { x, y, rotation: Math.round((Math.random() - 0.5) * 180) },
+      ];
+      const nextCoverage = Math.min(100, Math.round((nextSprinkles.length / 18) * 100));
+      return {
+        ...prev,
+        [orderId]: {
+          ...p,
+          cheese: true,
+          cheeseSprinkles: nextSprinkles,
+          cheeseCoverage: nextCoverage,
+        },
+      };
     });
   };
 
@@ -485,10 +655,49 @@ export default function App() {
       if (!p) return prev;
       return {
         ...prev,
-        [orderId]: { ...p, stage: 'BAKING', ovenSlot: freeSlot },
+        [orderId]: {
+          ...p,
+          stage: 'BAKING',
+          ovenSlot: freeSlot,
+          ovenHeat: 54,
+        },
       };
     });
     setStation('BAKE');
+  };
+
+  // Anti-Burn Oven Minigame handlers
+  const handleSpinPizza = (orderId: string) => {
+    sound.playWhoosh();
+    setPizzas((prev) => {
+      const p = prev[orderId];
+      if (!p) return prev;
+      ovenWarnedRef.current.delete(orderId);
+      return {
+        ...prev,
+        [orderId]: {
+          ...p,
+          crustRotation: (p.crustRotation + 90) % 360,
+          ovenHeat: Math.max(42, p.ovenHeat - 16),
+        },
+      };
+    });
+  };
+
+  const handleCoolOven = (orderId: string) => {
+    sound.playWhoosh();
+    setPizzas((prev) => {
+      const p = prev[orderId];
+      if (!p) return prev;
+      ovenWarnedRef.current.delete(orderId);
+      return {
+        ...prev,
+        [orderId]: {
+          ...p,
+          ovenHeat: Math.max(38, p.ovenHeat - 26),
+        },
+      };
+    });
   };
 
   const handlePullFromOven = (orderId: string) => {
@@ -505,16 +714,22 @@ export default function App() {
     setStation('CUT');
   };
 
-  const handleToggleCutAngle = (orderId: string, angle: number) => {
+  // Drag-to-Cut Minigame handlers
+  const handleCommitCut = (orderId: string, cut: PizzaCutLine) => {
     sound.playSlice();
     setPizzas((prev) => {
       const p = prev[orderId];
       if (!p) return prev;
-      const exists = p.cutAngles.includes(angle);
-      const nextAngles = exists
-        ? p.cutAngles.filter((a) => a !== angle)
-        : [...p.cutAngles, angle];
-      return { ...prev, [orderId]: { ...p, cutAngles: nextAngles } };
+      return { ...prev, [orderId]: { ...p, cuts: [...p.cuts, cut] } };
+    });
+  };
+
+  const handleUndoCut = (orderId: string) => {
+    sound.playPop();
+    setPizzas((prev) => {
+      const p = prev[orderId];
+      if (!p || p.cuts.length === 0) return prev;
+      return { ...prev, [orderId]: { ...p, cuts: p.cuts.slice(0, -1) } };
     });
   };
 
@@ -523,7 +738,16 @@ export default function App() {
     setPizzas((prev) => {
       const p = prev[orderId];
       if (!p) return prev;
-      return { ...prev, [orderId]: { ...p, cutAngles: [] } };
+      return { ...prev, [orderId]: { ...p, cuts: [] } };
+    });
+  };
+
+  const handleStampBox = (orderId: string) => {
+    sound.playStamp();
+    setPizzas((prev) => {
+      const p = prev[orderId];
+      if (!p) return prev;
+      return { ...prev, [orderId]: { ...p, boxStamped: true } };
     });
   };
 
@@ -581,6 +805,7 @@ export default function App() {
       englishCorrectCount: prev.englishCorrectCount + (isCorrect ? 1 : 0),
     }));
 
+    angryAlarmAtRef.current.delete(orderId);
     const remaining = orders.filter((o) => o.orderId !== orderId && o.status !== 'SERVED');
     setSelectedOrderId(remaining[0]?.orderId || null);
   };
@@ -604,12 +829,13 @@ export default function App() {
     const ovenBurning = activeOrders.some((o) => {
       const p = pizzas[o.orderId];
       if (!p || p.stage !== 'BAKING') return false;
-      return p.bakeProgress > BAKE_TARGETS[o.spec.bakeTarget].max;
+      return p.bakeProgress > BAKE_TARGETS[o.spec.bakeTarget].max || p.ovenHeat > 76;
     });
     const cutting = activeOrders.filter(
       (o) => pizzas[o.orderId]?.stage === 'READY_TO_CUT'
     ).length;
-    return { needCounter, building, baking, cutting, ovenUrgent, ovenBurning };
+    const customerAngry = activeOrders.some((o) => o.patience <= 30);
+    return { needCounter, building, baking, cutting, ovenUrgent, ovenBurning, customerAngry };
   }, [orders, pizzas]);
 
   const availableOvenSlots = 4 - stationCounts.baking;
@@ -618,8 +844,10 @@ export default function App() {
     return (
       <TitleScreen
         difficulty={difficulty}
+        topicFocus={topicFocus}
         career={career}
         onSelectDifficulty={setDifficulty}
+        onSelectTopicFocus={setTopicFocus}
         onStartDay={() => startDayShift(career.day)}
         onResetCareer={() => setCareer(DEFAULT_CAREER)}
       />
@@ -649,19 +877,19 @@ export default function App() {
   const dayRevenue = evaluations.reduce((sum, e) => sum + e.totalEarned, 0);
 
   return (
-    <div className="min-h-screen kitchen-tile-bg text-[#1E1510] flex flex-col">
-      {/* Checkered Trim + Arcade HUD Header */}
-      <div className="h-2.5 w-full checker-banner border-b-2 border-[#1E1510]" />
-      <header className="bg-[#FFFDF7] border-b-[3px] border-[#1E1510] px-4 sm:px-6 py-2.5">
+    <div className="min-h-screen kitchen-tile-bg text-[#1A120B] flex flex-col">
+      {/* Checkered Awning + Arcade HUD */}
+      <div className="h-2.5 w-full checker-banner border-b-2 border-[#1A120B]" />
+      <header className="bg-[#FFFDF7] border-b-[3px] border-[#1A120B] px-4 sm:px-6 py-2.5">
         <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <span className="font-display text-xl font-bold text-[#DC2626] whitespace-nowrap">
-              Bella’s Brick Oven
+            <span className="font-display text-xl font-bold text-[#EF4444] whitespace-nowrap">
+              Tony’s Pizzeria
             </span>
-            <span className="text-[#1E1510]/30 font-bold" aria-hidden="true">
+            <span className="text-[#1A120B]/30 font-bold" aria-hidden="true">
               ·
             </span>
-            <div className="flex items-center gap-2 text-xs font-mono font-extrabold text-[#1E1510] tabular-nums">
+            <div className="flex items-center gap-2 text-xs font-mono font-extrabold text-[#1A120B] tabular-nums">
               <span>DAY {career.day}</span>
               <span aria-hidden="true">·</span>
               <span>
@@ -672,7 +900,6 @@ export default function App() {
             </div>
           </div>
 
-          {/* Color-Coded Papa's Pizzeria Station Buttons */}
           <nav
             aria-label="Kitchen stations"
             className="flex items-center gap-2 overflow-x-auto py-0.5"
@@ -680,27 +907,28 @@ export default function App() {
             {[
               {
                 id: 'ORDER' as StationId,
-                label: 'Order & Serve',
+                label: stationCounts.customerAngry ? 'Customer ANGRY!' : 'Order & Serve',
                 count: stationCounts.needCounter,
-                activeClass: 'bg-[#DC2626] text-white',
+                activeClass: 'bg-[#EF4444] text-white',
+                urgent: stationCounts.customerAngry,
                 icon: MessageCircle,
               },
               {
                 id: 'TOPPING' as StationId,
-                label: 'Toppings',
+                label: 'Prep & Top',
                 count: stationCounts.building,
-                activeClass: 'bg-[#0284C7] text-white',
+                activeClass: 'bg-[#0EA5E9] text-white',
                 icon: Pizza,
               },
               {
                 id: 'BAKE' as StationId,
                 label: stationCounts.ovenBurning
-                  ? 'Oven BURNING!'
+                  ? 'FLARE-UP!'
                   : stationCounts.ovenUrgent
                   ? 'Oven READY!'
                   : 'Brick Oven',
                 count: stationCounts.baking,
-                activeClass: 'bg-[#EA580C] text-white',
+                activeClass: 'bg-[#F97316] text-white',
                 urgent: stationCounts.ovenBurning,
                 icon: Flame,
               },
@@ -708,7 +936,7 @@ export default function App() {
                 id: 'CUT' as StationId,
                 label: 'Cut & Box',
                 count: stationCounts.cutting,
-                activeClass: 'bg-[#16A34A] text-white',
+                activeClass: 'bg-[#22C55E] text-[#1A120B]',
                 icon: Scissors,
               },
             ].map((tab) => {
@@ -723,7 +951,7 @@ export default function App() {
                       ? 'bg-[#FEE2E2] text-[#DC2626] oven-urgent'
                       : active
                       ? tab.activeClass
-                      : 'bg-white text-[#1E1510]'
+                      : 'bg-white text-[#1A120B]'
                   }`}
                 >
                   <Icon className="w-3.5 h-3.5" />
@@ -738,11 +966,10 @@ export default function App() {
             })}
           </nav>
 
-          {/* Utility Controls */}
           <div className="flex items-center gap-2 shrink-0">
             <button
               onClick={handleToggleMute}
-              className="p-2 rounded-xl bg-white text-[#1E1510] arcade-btn cursor-pointer"
+              className="p-2 rounded-xl bg-white text-[#1A120B] arcade-btn cursor-pointer"
               aria-label={muted ? 'Unmute sound effects' : 'Mute sound effects'}
               title={muted ? 'Unmute sound' : 'Mute sound'}
             >
@@ -750,7 +977,7 @@ export default function App() {
             </button>
             <button
               onClick={() => setPhase('TITLE_MENU')}
-              className="px-3 py-1.5 rounded-xl bg-white text-xs font-extrabold text-[#1E1510] arcade-btn flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+              className="px-3 py-1.5 rounded-xl bg-white text-xs font-extrabold text-[#1A120B] arcade-btn flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
             >
               <LogOut className="w-3.5 h-3.5" />
               <span>Quit Shift</span>
@@ -759,7 +986,6 @@ export default function App() {
         </div>
       </header>
 
-      {/* Hanging Ticket Rail */}
       <TicketRail
         orders={orders}
         pizzas={pizzas}
@@ -767,17 +993,15 @@ export default function App() {
         onSelectOrder={setSelectedOrderId}
       />
 
-      {/* Live Kitchen Alert Banner */}
       {alertMessage && (
-        <div className="bg-[#FACC15] border-b-2 border-[#1E1510] px-4 py-1.5 text-center">
-          <div className="max-w-7xl mx-auto flex items-center justify-center gap-2 text-xs font-extrabold text-[#1E1510]">
+        <div className="bg-[#FFE169] border-b-2 border-[#1A120B] px-4 py-1.5 text-center">
+          <div className="max-w-7xl mx-auto flex items-center justify-center gap-2 text-xs font-extrabold text-[#1A120B]">
             <AlertTriangle className="w-4 h-4 text-[#DC2626] shrink-0" />
             <span>{alertMessage}</span>
           </div>
         </div>
       )}
 
-      {/* Active Station Workspace */}
       <main className="flex-1">
         {station === 'ORDER' && (
           <OrderServeStation
@@ -804,8 +1028,11 @@ export default function App() {
             selectedOrderId={selectedOrderId}
             availableOvenSlots={availableOvenSlots}
             onSelectOrder={setSelectedOrderId}
-            onSetSauce={handleSetSauce}
-            onToggleCheese={handleToggleCheese}
+            onSetPrepStep={handleSetPrepStep}
+            onStretchDough={handleStretchDough}
+            onSelectSauceType={handleSelectSauceType}
+            onPaintSauce={handlePaintSauce}
+            onSprinkleCheese={handleSprinkleCheese}
             onAddTopping={handleAddTopping}
             onUndoTopping={handleUndoTopping}
             onClearToppings={handleClearToppings}
@@ -823,6 +1050,8 @@ export default function App() {
             pizzas={pizzas}
             selectedOrderId={selectedOrderId}
             onSelectOrder={setSelectedOrderId}
+            onSpinPizza={handleSpinPizza}
+            onCoolOven={handleCoolOven}
             onPullFromOven={handlePullFromOven}
             onGoToTopping={() => setStation('TOPPING')}
           />
@@ -834,8 +1063,10 @@ export default function App() {
             pizzas={pizzas}
             selectedOrderId={selectedOrderId}
             onSelectOrder={setSelectedOrderId}
-            onToggleCutAngle={handleToggleCutAngle}
+            onCommitCut={handleCommitCut}
+            onUndoCut={handleUndoCut}
             onResetCuts={handleResetCuts}
+            onStampBox={handleStampBox}
             onBoxPizza={handleBoxPizza}
             onGoToBake={() => setStation('BAKE')}
           />

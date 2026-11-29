@@ -11,7 +11,6 @@ function getPointQuadrant(x: number, y: number): QuadrantId {
 function isInAllowedQuadrants(x: number, y: number, allowed: QuadrantId[]): boolean {
   const q = getPointQuadrant(x, y);
   if (allowed.includes(q)) return true;
-  // Slight 0.08 forgiving margin near centerlines
   const candidates: QuadrantId[] = [];
   if (x <= 0.08 && y <= 0.08) candidates.push('tl');
   if (x >= -0.08 && y <= 0.08) candidates.push('tr');
@@ -46,26 +45,26 @@ export function evaluateOrder(
   order: ActiveCustomerOrder,
   pizza: PizzaInProgress
 ): OrderEvaluation {
-  // 1. Conversation Score (Order chat = 60%, Serve chat = 30%, Fast Chat Bonus = 10%)
+  // 1. Conversation Score
   const orderChatPts = order.orderTalkCorrect ? 60 : 20;
   const serveChatPts = order.serveTalkCorrect ? 30 : 10;
   const fastBonusPts = order.fastChatBonus ? 10 : 0;
   const conversationScore = Math.min(100, orderChatPts + serveChatPts + fastBonusPts);
 
-  // 2. Topping & Base Score (4-quadrant precision!)
+  // 2. Dough, Sauce, Cheese & 4-Quadrant Toppings
   let toppingScore = 0;
+  toppingScore += Math.round((Math.min(100, pizza.doughStretched) / 100) * 6);
   if (pizza.sauce === order.spec.sauce) {
-    toppingScore += 15;
+    toppingScore += Math.round((Math.min(100, pizza.sauceCoverage) / 100) * 12);
   } else if (pizza.sauce !== null) {
-    toppingScore += 4;
+    toppingScore += 3;
   }
-
   if (pizza.cheese === order.spec.cheese) {
-    toppingScore += 10;
+    toppingScore += Math.round((Math.min(100, pizza.cheeseCoverage) / 100) * 10);
   }
 
   const reqs = order.spec.toppings;
-  const perReqBudget = reqs.length > 0 ? 75 / reqs.length : 75;
+  const perReqBudget = reqs.length > 0 ? 72 / reqs.length : 72;
   const requestedIds = new Set(reqs.map((r) => r.toppingId));
 
   let reqEarned = 0;
@@ -94,10 +93,9 @@ export function evaluateOrder(
 
   const extraWrongPieces = pizza.toppings.filter((t) => !requestedIds.has(t.toppingId)).length;
   const wrongPenalty = Math.min(40, extraWrongPieces * 8);
-
   toppingScore = Math.round(Math.max(0, Math.min(100, toppingScore + reqEarned - wrongPenalty)));
 
-  // 3. Bake Score
+  // 3. Bake Score (Factors in BOTH target progress AND anti-burn damage!)
   const target = BAKE_TARGETS[order.spec.bakeTarget];
   const bake = pizza.bakeProgress;
   let bakeScore = 0;
@@ -105,8 +103,6 @@ export function evaluateOrder(
     const distFromIdeal = Math.abs(bake - target.ideal);
     const halfWidth = (target.max - target.min) / 2;
     bakeScore = Math.round(100 - (distFromIdeal / Math.max(1, halfWidth)) * 10);
-  } else if (bake > 91) {
-    bakeScore = Math.max(10, Math.round(45 - (bake - 91) * 3.5));
   } else if (bake < target.min) {
     const deficit = target.min - bake;
     bakeScore = Math.max(10, Math.round(82 - deficit * 2.5));
@@ -114,20 +110,29 @@ export function evaluateOrder(
     const excess = bake - target.max;
     bakeScore = Math.max(15, Math.round(82 - excess * 2.8));
   }
+  // Subtract burnDamage penalty from flare-ups or leaving in too long
+  const burnPenalty = Math.round(pizza.burnDamage * 0.75);
+  bakeScore = Math.max(8, bakeScore - burnPenalty);
 
-  // 4. Cut Score
+  // 4. Cut Score (Slice count + drag line center accuracy!)
   const targetCuts = order.spec.slices / 2;
-  const actualCuts = pizza.cutAngles.length;
+  const actualCuts = pizza.cuts.length;
   const cutDiff = Math.abs(actualCuts - targetCuts);
-  const cutScore = cutDiff === 0 ? 100 : cutDiff === 1 ? 60 : Math.max(15, 60 - cutDiff * 20);
+  let cutScore = cutDiff === 0 ? 100 : cutDiff === 1 ? 62 : Math.max(15, 60 - cutDiff * 20);
+  if (actualCuts > 0) {
+    const avgOffset =
+      pizza.cuts.reduce((sum, c) => sum + c.centerOffset, 0) / actualCuts;
+    const centerPenalty = Math.min(25, Math.round(avgOffset * 40));
+    cutScore = Math.max(15, cutScore - centerPenalty);
+  }
 
-  // 5. Wait / Patience Score
+  // 5. Patience Score
   const patienceScore = Math.round(Math.max(10, Math.min(100, order.patience)));
 
   const overallScore = Math.round(
-    conversationScore * 0.28 +
-      toppingScore * 0.32 +
-      bakeScore * 0.2 +
+    conversationScore * 0.27 +
+      toppingScore * 0.31 +
+      bakeScore * 0.22 +
       cutScore * 0.1 +
       patienceScore * 0.1
   );
@@ -136,19 +141,21 @@ export function evaluateOrder(
   const basePay = order.spec.basePrice;
   const speedTip = order.fastChatBonus ? 1.5 : 0;
   const tipEarned = Number(
-    ((overallScore >= 55 ? (overallScore / 100) * 6.5 : 0.5) + speedTip).toFixed(2)
+    ((overallScore >= 55 ? (overallScore / 100) * 7.0 : 0.5) + speedTip).toFixed(2)
   );
   const totalEarned = Number((basePay + tipEarned).toFixed(2));
 
   let customerComment = '';
-  if (overallScore >= 92) {
-    customerComment = 'Spot-on English, snappy service, and an awesome brick-oven pie!';
-  } else if (overallScore >= 78) {
-    customerComment = 'Great pizza and super friendly chat—keep it up!';
-  } else if (overallScore >= 58) {
-    customerComment = 'Pretty good, though check the quadrants and oven timer closer next time.';
+  if (pizza.burnDamage >= 45) {
+    customerComment = 'Whoa, the crust got scorched by oven flare-ups!';
+  } else if (overallScore >= 90) {
+    customerComment = 'Super cartoonishly good! Crisp crust, clean slices, awesome English chat!';
+  } else if (overallScore >= 76) {
+    customerComment = 'Delicious pie and friendly counter service!';
+  } else if (overallScore >= 56) {
+    customerComment = 'Tasty overall, watch the sauce spread, oven flames, and slice lines!';
   } else {
-    customerComment = 'Ouch—that wait or pizza missed the mark!';
+    customerComment = 'Yikes—that order had a few kitchen mishaps!';
   }
 
   return {
